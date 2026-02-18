@@ -14,6 +14,9 @@
 
 import unittest
 
+import numpy as np
+import torch
+
 from transformers.image_utils import IMAGENET_STANDARD_MEAN, IMAGENET_STANDARD_STD
 from transformers.testing_utils import require_torch, require_torchvision, require_vision
 from transformers.utils import is_torchvision_available, is_vision_available
@@ -91,6 +94,7 @@ class Molmo2VideoProcessingTest(VideoProcessingTestMixin, unittest.TestCase):
     video_processing_class = Molmo2VideoProcessor if (is_vision_available() and is_torchvision_available()) else None
 
     def setUp(self):
+        super().setUp()
         self.video_processor_tester = Molmo2VideoProcessingTester(self)
 
     @property
@@ -108,3 +112,93 @@ class Molmo2VideoProcessingTest(VideoProcessingTestMixin, unittest.TestCase):
         self.assertTrue(hasattr(video_processor, "patch_size"))
         self.assertTrue(hasattr(video_processor, "pooling_size"))
         self.assertTrue(hasattr(video_processor, "do_sample_frames"))
+
+    def _assert_patchified_output(self, outputs, expected_num_videos):
+        pixel_values = outputs[self.input_name]
+        self.assertEqual(pixel_values.ndim, 3)
+        pixels_per_patch = self.video_processor_tester.patch_size**2 * self.video_processor_tester.num_channels
+        self.assertEqual(pixel_values.shape[-1], pixels_per_patch)
+        self.assertEqual(outputs["video_grids"].shape[0], expected_num_videos)
+        self.assertEqual(outputs["video_token_pooling"].shape[-1], 4)
+
+    def test_call_numpy(self):
+        for video_processing_class in self.video_processor_list:
+            video_processing = video_processing_class(**self.video_processor_dict)
+            video_inputs = self.video_processor_tester.prepare_video_inputs(equal_resolution=False, numpify=True)
+            for video in video_inputs:
+                self.assertIsInstance(video, np.ndarray)
+
+            outputs = video_processing(video_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = video_processing(video_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.video_processor_tester.batch_size)
+
+    def test_call_pytorch(self):
+        for video_processing_class in self.video_processor_list:
+            video_processing = video_processing_class(**self.video_processor_dict)
+            video_inputs = self.video_processor_tester.prepare_video_inputs(equal_resolution=False, torchify=True)
+            for video in video_inputs:
+                self.assertIsInstance(video, torch.Tensor)
+
+            outputs = video_processing(video_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = video_processing(video_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.video_processor_tester.batch_size)
+
+    def test_call_pil(self):
+        for video_processing_class in self.video_processor_list:
+            video_processing = video_processing_class(**self.video_processor_dict)
+            video_inputs = self.video_processor_tester.prepare_video_inputs(
+                equal_resolution=False, return_tensors="pil"
+            )
+
+            outputs = video_processing(video_inputs[0], return_tensors="pt", input_data_format="channels_last")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = video_processing(video_inputs, return_tensors="pt", input_data_format="channels_last")
+            self._assert_patchified_output(outputs, self.video_processor_tester.batch_size)
+
+    def test_call_sample_frames(self):
+        for video_processing_class in self.video_processor_list:
+            video_processing = video_processing_class(**self.video_processor_dict)
+            video_inputs = self.video_processor_tester.prepare_video_inputs(equal_resolution=False, numpify=True)
+
+            outputs = video_processing(video_inputs[0], return_tensors="pt", num_frames=3)
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = video_processing(video_inputs, return_tensors="pt", num_frames=3)
+            self._assert_patchified_output(outputs, self.video_processor_tester.batch_size)
+
+    def test_nested_input(self):
+        for video_processing_class in self.video_processor_list:
+            video_processing = video_processing_class(**self.video_processor_dict)
+            video_inputs = self.video_processor_tester.prepare_video_inputs(
+                equal_resolution=False, return_tensors="np"
+            )
+            video_inputs = [list(video) for video in video_inputs]
+
+            outputs = video_processing(video_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = video_processing(video_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.video_processor_tester.batch_size)
+
+    def test_call_numpy_4_channels(self):
+        for video_processing_class in self.video_processor_list:
+            video_processor = video_processing_class(**self.video_processor_dict)
+            original_channels = self.video_processor_tester.num_channels
+            try:
+                self.video_processor_tester.num_channels = 4
+                video_inputs = self.video_processor_tester.prepare_video_inputs(equal_resolution=False, numpify=True)
+                outputs = video_processor(
+                    video_inputs[0],
+                    return_tensors="pt",
+                    input_data_format="channels_last",
+                    image_mean=[0.0, 0.0, 0.0, 0.0],
+                    image_std=[1.0, 1.0, 1.0, 1.0],
+                )
+                self._assert_patchified_output(outputs, 1)
+            finally:
+                self.video_processor_tester.num_channels = original_channels

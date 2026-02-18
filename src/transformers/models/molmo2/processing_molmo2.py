@@ -4,17 +4,18 @@ Processor class for Molmo2.
 
 import numpy as np
 
-from ... import AutoTokenizer
-from ...feature_extraction_utils import BatchFeature
-from ...image_utils import ImageInput
-from ...processing_utils import (
+from transformers import AutoTokenizer
+from transformers.feature_extraction_utils import BatchFeature
+from transformers.image_utils import ImageInput
+from transformers.processing_utils import (
     ProcessingKwargs,
     ProcessorMixin,
     Unpack,
 )
-from ...tokenization_utils_base import PreTokenizedInput, TextInput
-from ...utils import logging
-from ...video_utils import VideoInput
+from transformers.tokenization_utils_base import PreTokenizedInput, TextInput
+from transformers.utils import logging
+from transformers.video_utils import VideoInput
+
 from .image_processing_molmo2 import Molmo2ImageProcessor, Molmo2ImagesKwargs
 from .video_processing_molmo2 import Molmo2VideoProcessor, Molmo2VideoProcessorKwargs
 
@@ -62,18 +63,21 @@ class Molmo2ProcessorKwargs(ProcessingKwargs, total=False):
 
 class Molmo2Processor(ProcessorMixin):
     attributes = ["image_processor", "video_processor", "tokenizer"]
-    optional_attributes = [
-        "chat_template",
-        "time_mode",
-        "image_use_col_tokens",
-        "use_single_crop_col_tokens",
-        "use_single_crop_start_token",
-        "video_use_col_tokens",
-        "use_frame_special_tokens",
-    ]
+    optional_attributes = ["chat_template"]
     image_processor_class = "AutoImageProcessor"
     video_processor_class = "AutoVideoProcessor"
     tokenizer_class = "AutoTokenizer"
+
+    @property
+    def model_input_names(self):
+        model_input_names = []
+        if hasattr(self, "tokenizer") and self.tokenizer is not None:
+            model_input_names.extend(self.tokenizer.model_input_names)
+        if "token_type_ids" not in model_input_names:
+            model_input_names.append("token_type_ids")
+        if hasattr(self, "image_processor") and self.image_processor is not None:
+            model_input_names.extend(self.image_processor.model_input_names)
+        return model_input_names
 
     def __init__(
         self,
@@ -88,21 +92,16 @@ class Molmo2Processor(ProcessorMixin):
         use_frame_special_tokens: bool | None = True,
         **kwargs,
     ) -> None:
-        super().__init__(
-            image_processor,
-            video_processor,
-            tokenizer,
-            chat_template=chat_template,
-            image_use_col_tokens=image_use_col_tokens,
-            use_single_crop_col_tokens=use_single_crop_col_tokens,
-            use_single_crop_start_token=use_single_crop_start_token,
-            video_use_col_tokens=video_use_col_tokens,
-            use_frame_special_tokens=use_frame_special_tokens,
-        )
+        super().__init__(image_processor, video_processor, tokenizer, chat_template=chat_template)
 
         self.image_placeholder_token = IMAGE_PROMPT
         self.video_placeholder_token = VIDEO_PROMPT
         self.image_token_ids = [tokenizer.convert_tokens_to_ids(token) for token in IMAGE_TOKENS]
+        self.image_use_col_tokens = image_use_col_tokens
+        self.use_single_crop_col_tokens = use_single_crop_col_tokens
+        self.use_single_crop_start_token = use_single_crop_start_token
+        self.video_use_col_tokens = video_use_col_tokens
+        self.use_frame_special_tokens = use_frame_special_tokens
 
     def get_image_tokens(self, image_grid: np.ndarray):
         resized_h, resized_w, height, width = image_grid
@@ -388,3 +387,5 @@ class Molmo2Processor(ProcessorMixin):
 
 
 Molmo2Processor.register_for_auto_class()
+
+__all__ = ["Molmo2Processor"]

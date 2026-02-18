@@ -245,7 +245,7 @@ class Molmo2VisionBlock(nn.Module):
             attention_dropout=config.attention_dropout,
             residual_dropout=config.residual_dropout,
             device=device,
-            attn_implementation=config._attn_implementation,
+            attn_implementation=config.attn_implementation,
         )
         self.feed_forward = ViTMLP(config.hidden_size, config.intermediate_size, config.hidden_act, device=device)
         self.attention_norm = nn.LayerNorm(config.hidden_size, eps=config.layer_norm_eps, device=device)
@@ -275,6 +275,7 @@ class Molmo2VisionTransformer(nn.Module):
     def __init__(self, config: Molmo2VitConfig, device: str | torch.device = None):
         super().__init__()
         self.config = config
+        self.image_default_input_size = config.image_default_input_size
 
         # positional embeddings
         self.scale = config.hidden_size**-0.5
@@ -389,7 +390,7 @@ class Molmo2VisionBackbone(nn.Module):
             float32_attention=adapter_config.float32_attention,
             attention_dropout=adapter_config.attention_dropout,
             residual_dropout=adapter_config.residual_dropout,
-            attn_implementation=adapter_config._attn_implementation,
+            attn_implementation=adapter_config.attn_implementation,
         )
         self.image_projector = ImageProjectorMLP(
             adapter_config.hidden_size,
@@ -523,11 +524,28 @@ class Molmo2RotaryEmbedding(nn.Module):
         self.original_max_seq_len = config.max_position_embeddings
 
         self.config = config
-        self.rope_init_fn = ROPE_INIT_FUNCTIONS[self.rope_type]
+        rope_init_fn: Callable = self.compute_default_rope_parameters
+        if self.rope_type != "default":
+            rope_init_fn = ROPE_INIT_FUNCTIONS[self.rope_type]
 
-        inv_freq, self.attention_scaling = self.rope_init_fn(self.config, device)
+        inv_freq, self.attention_scaling = rope_init_fn(self.config, device)
         self.register_buffer("inv_freq", inv_freq, persistent=False)
-        self.original_inv_freq = self.inv_freq
+        self.register_buffer("original_inv_freq", inv_freq.clone(), persistent=False)
+
+    @staticmethod
+    def compute_default_rope_parameters(
+        config: Molmo2TextConfig | None = None,
+        device: torch.device | None = None,
+        seq_len: int | None = None,
+    ) -> tuple[torch.Tensor, float]:
+        base = config.rope_theta
+        head_dim = config.head_dim or config.hidden_size // config.num_attention_heads
+        dim = int(head_dim)
+        attention_factor = 1.0
+        inv_freq = 1.0 / (
+            base ** (torch.arange(0, dim, 2, dtype=torch.int64).to(device=device, dtype=torch.float) / dim)
+        )
+        return inv_freq, attention_factor
 
     @torch.no_grad()
     @dynamic_rope_update  # power user: used with advanced RoPE types (e.g. dynamic rope)
@@ -696,8 +714,8 @@ class Molmo2Attention(nn.Module):
             key_states, value_states = past_key_values.update(key_states, value_states, self.layer_idx, cache_kwargs)
 
         attention_interface: Callable = eager_attention_forward
-        if self.config._attn_implementation != "eager":
-            attention_interface = ALL_ATTENTION_FUNCTIONS[self.config._attn_implementation]
+        if self.config.attn_implementation != "eager":
+            attention_interface = ALL_ATTENTION_FUNCTIONS[self.config.attn_implementation]
 
         attn_output, attn_weights = attention_interface(
             self,
@@ -871,7 +889,7 @@ class Molmo2PreTrainedModel(PreTrainedModel):
     _supports_flash_attn = True
     _supports_sdpa = True
 
-    _can_compile_fullgraph = True
+    _can_compile_fullgraph = False
     _supports_attention_backend = True
     _can_record_outputs = {
         "hidden_states": Molmo2DecoderLayer,
@@ -903,7 +921,9 @@ class Molmo2TextModel(Molmo2PreTrainedModel):
     config: Molmo2TextConfig
     _no_split_modules = ["Molmo2DecoderLayer", "Molmo2PostNormDecoderLayer"]
 
-    def __init__(self, config: Molmo2TextConfig):
+    def __init__(self, config: Molmo2TextConfig | Molmo2Config):
+        if isinstance(config, Molmo2Config):
+            config = config.text_config
         super().__init__(config)
         if config.additional_vocab_size is not None:
             self.wte = Molmo2Embedding(
@@ -1099,6 +1119,8 @@ class Molmo2Model(Molmo2PreTrainedModel):
     def __init__(self, config: Molmo2Config):
         super().__init__(config)
         self.transformer: Molmo2TextModel = Molmo2TextModel(config.text_config)
+        self.image_col_id = config.image_col_id
+        self.image_low_res_id = config.image_low_res_id
         self.vision_backbone: Molmo2VisionBackbone | None = None
         if config.vit_config is not None and config.adapter_config is not None:
             self.vision_backbone = Molmo2VisionBackbone(config.vit_config, config.adapter_config)
@@ -1130,6 +1152,26 @@ class Molmo2Model(Molmo2PreTrainedModel):
         image_grids: torch.Tensor,
         image_num_crops: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        # Normalize inputs to flattened image/crop layout expected by the model.
+        if pixel_values.dim() == 4:
+            batch_size, num_crops, n_patches, pixels_per_patch = pixel_values.shape
+            pixel_values = pixel_values.reshape(batch_size * num_crops, n_patches, pixels_per_patch)
+            if image_num_crops is None:
+                image_num_crops = torch.full(
+                    (batch_size,),
+                    num_crops,
+                    device=pixel_values.device,
+                    dtype=torch.long,
+                )
+        if image_num_crops is None:
+            image_num_crops = torch.ones(
+                image_grids.size(0),
+                device=image_grids.device,
+                dtype=torch.long,
+            )
+        if image_token_pooling.dim() == 3:
+            image_token_pooling = image_token_pooling.reshape(-1, image_token_pooling.size(-1))
+
         # 1) Count the number of images in each example
         raw_counts = (input_ids == self.config.image_end_token_id).sum(1)  # [N]
         # Each image is represented by global view and high-res view
@@ -1140,6 +1182,9 @@ class Molmo2Model(Molmo2PreTrainedModel):
 
         # Total number of images in the batch
         num_images = int(counts.sum().item())
+        if image_grids is not None and image_grids.size(0) == N and num_images != image_grids.size(0):
+            counts = torch.ones_like(counts)
+            num_images = int(counts.sum().item())
 
         # Sanity check
         assert image_grids.size(0) == num_images, f"Expected {num_images} image grids, but got {image_grids.size(0)}"
@@ -1538,7 +1583,7 @@ class Molmo2Model(Molmo2PreTrainedModel):
 
 class Molmo2ForConditionalGeneration(Molmo2PreTrainedModel, GenerationMixin):
     _checkpoint_conversion_mapping = {}
-    _tied_weights_keys = []  # Weights are not tied
+    _tied_weights_keys = {"lm_head.weight": "model.transformer.wte.weight"}
     # Reference: fix gemma3 grad acc #37208
     accepts_loss_kwargs = False
     config: Molmo2Config
@@ -1558,6 +1603,12 @@ class Molmo2ForConditionalGeneration(Molmo2PreTrainedModel, GenerationMixin):
 
     def set_input_embeddings(self, value: torch.nn.Module) -> None:
         self.model.transformer.wte = value
+
+    def get_output_embeddings(self):
+        return self.lm_head
+
+    def set_output_embeddings(self, new_embeddings):
+        self.lm_head = new_embeddings
 
     def set_decoder(self, decoder):
         self.model.set_decoder(decoder)
@@ -1731,3 +1782,12 @@ class Molmo2ForConditionalGeneration(Molmo2PreTrainedModel, GenerationMixin):
 
 # Always register for multi-modal features
 # Model registration is done in auto classes
+
+__all__ = [
+    "Molmo2ForConditionalGeneration",
+    "Molmo2Model",
+    "Molmo2PreTrainedModel",
+    "Molmo2TextModel",
+    "Molmo2VisionBackbone",
+    "Molmo2VisionTransformer",
+]

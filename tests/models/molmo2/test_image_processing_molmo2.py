@@ -14,6 +14,9 @@
 
 import unittest
 
+import numpy as np
+import torch
+
 from transformers.image_utils import IMAGENET_STANDARD_MEAN, IMAGENET_STANDARD_STD
 from transformers.testing_utils import require_torch, require_torchvision, require_vision
 from transformers.utils import is_torchvision_available, is_vision_available
@@ -22,6 +25,8 @@ from ...test_image_processing_common import ImageProcessingTestMixin, prepare_im
 
 
 if is_vision_available() and is_torchvision_available():
+    from PIL import Image
+
     from transformers import Molmo2ImageProcessor
 
 
@@ -99,6 +104,7 @@ class Molmo2ImageProcessingTest(ImageProcessingTestMixin, unittest.TestCase):
     image_processing_class = Molmo2ImageProcessor if (is_vision_available() and is_torchvision_available()) else None
 
     def setUp(self):
+        super().setUp()
         self.image_processor_tester = Molmo2ImageProcessingTester(self)
 
     @property
@@ -128,3 +134,72 @@ class Molmo2ImageProcessingTest(ImageProcessingTestMixin, unittest.TestCase):
         )
         self.assertEqual(image_processor.size, {"height": 400, "width": 400})
         self.assertEqual(image_processor.do_normalize, False)
+
+    def _assert_patchified_output(self, outputs, expected_num_images):
+        pixel_values = outputs.pixel_values
+        self.assertEqual(pixel_values.ndim, 3)
+        pixels_per_patch = self.image_processor_tester.patch_size**2 * self.image_processor_tester.num_channels
+        self.assertEqual(pixel_values.shape[-1], pixels_per_patch)
+        image_num_crops = outputs.image_num_crops
+        self.assertEqual(image_num_crops.shape[0], expected_num_images)
+        self.assertEqual(pixel_values.shape[0], int(image_num_crops.sum().item()))
+
+    def test_call_pil(self):
+        for image_processing_class in self.image_processor_list:
+            image_processing = image_processing_class(**self.image_processor_dict)
+            image_inputs = self.image_processor_tester.prepare_image_inputs(equal_resolution=False)
+            for image in image_inputs:
+                self.assertIsInstance(image, Image.Image)
+
+            outputs = image_processing(image_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = image_processing(image_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.image_processor_tester.batch_size)
+
+    def test_call_numpy(self):
+        for image_processing_class in self.image_processor_list:
+            image_processing = image_processing_class(**self.image_processor_dict)
+            image_inputs = self.image_processor_tester.prepare_image_inputs(equal_resolution=False, numpify=True)
+            for image in image_inputs:
+                self.assertIsInstance(image, np.ndarray)
+
+            outputs = image_processing(image_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = image_processing(image_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.image_processor_tester.batch_size)
+
+    def test_call_pytorch(self):
+        for image_processing_class in self.image_processor_list:
+            image_processing = image_processing_class(**self.image_processor_dict)
+            image_inputs = self.image_processor_tester.prepare_image_inputs(equal_resolution=False, torchify=True)
+            for image in image_inputs:
+                self.assertIsInstance(image, torch.Tensor)
+
+            outputs = image_processing(image_inputs[0], return_tensors="pt")
+            self._assert_patchified_output(outputs, 1)
+
+            outputs = image_processing(image_inputs, return_tensors="pt")
+            self._assert_patchified_output(outputs, self.image_processor_tester.batch_size)
+
+    def test_call_numpy_4_channels(self):
+        for image_processing_class in self.image_processor_list:
+            image_processor = image_processing_class(**self.image_processor_dict)
+            original_channels = self.image_processor_tester.num_channels
+            try:
+                self.image_processor_tester.num_channels = 4
+                image_inputs = self.image_processor_tester.prepare_image_inputs(equal_resolution=False, numpify=True)
+                outputs = image_processor(
+                    image_inputs[0],
+                    return_tensors="pt",
+                    input_data_format="channels_last",
+                    image_mean=[0.0, 0.0, 0.0, 0.0],
+                    image_std=[1.0, 1.0, 1.0, 1.0],
+                )
+                self._assert_patchified_output(outputs, 1)
+            finally:
+                self.image_processor_tester.num_channels = original_channels
+
+    def test_new_models_require_fast_image_processor(self):
+        self.skipTest("Molmo2 does not provide a fast image processor yet.")

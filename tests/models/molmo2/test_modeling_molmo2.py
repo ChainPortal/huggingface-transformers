@@ -20,6 +20,7 @@ from transformers import (
     Molmo2Config,
     Molmo2ForConditionalGeneration,
     Molmo2Model,
+    Molmo2TextModel,
     is_torch_available,
 )
 from transformers.testing_utils import (
@@ -64,7 +65,7 @@ class Molmo2VisionText2TextModelTester:
             "num_hidden_layers": 2,
             "num_key_value_heads": 2,
             "rope_theta": 10000,
-            "tie_word_embeddings": True,
+            "tie_word_embeddings": False,
             "use_qk_norm": False,
             "layer_norm_eps": 1e-6,
         },
@@ -84,7 +85,7 @@ class Molmo2VisionText2TextModelTester:
             "residual_dropout": 0.0,
         },
         adapter_config={
-            "vit_layers": (-3, -9),
+            "vit_layers": (-1,),
             "pooling_attention_mask": False,
             "hidden_size": 32,
             "num_attention_heads": 4,
@@ -98,7 +99,7 @@ class Molmo2VisionText2TextModelTester:
         image_end_token_id=4,
         image_patch_id=5,
         image_col_id=6,
-        tie_word_embeddings=True,
+        tie_word_embeddings=False,
         is_training=True,
     ):
         self.parent = parent
@@ -169,7 +170,7 @@ class Molmo2VisionText2TextModelTester:
         image_token_pooling = torch.randint(
             -1, num_patches, (self.batch_size, self.num_image_tokens, 4), device=torch_device
         )
-        image_grids = torch.tensor([[27, 27, 27, 27]] * self.batch_size, device=torch_device)
+        image_grids = torch.tensor([[4, 4, 4, 4]] * self.batch_size, device=torch_device)
 
         return config, pixel_values, image_token_pooling, image_grids
 
@@ -181,7 +182,7 @@ class Molmo2VisionText2TextModelTester:
 
         input_ids[:, -1] = self.pad_token_id
         input_ids[input_ids == self.image_patch_id] = self.pad_token_id
-        input_ids[:, self.num_image_tokens] = self.image_patch_id
+        input_ids[:, : self.num_image_tokens] = self.image_patch_id
         inputs_dict = {
             "pixel_values": pixel_values,
             "image_token_pooling": image_token_pooling,
@@ -202,6 +203,7 @@ class Molmo2ModelTest(ModelTesterMixin, GenerationTesterMixin, unittest.TestCase
         (
             Molmo2Model,
             Molmo2ForConditionalGeneration,
+            Molmo2TextModel,
         )
         if is_torch_available()
         else ()

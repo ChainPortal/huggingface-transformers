@@ -5,10 +5,10 @@ import numpy as np
 import torch
 import torchvision.transforms
 
-from ...feature_extraction_utils import BatchFeature
-from ...image_processing_utils import BaseImageProcessor, get_size_dict
-from ...image_transforms import convert_to_rgb
-from ...image_utils import (
+from transformers.feature_extraction_utils import BatchFeature
+from transformers.image_processing_utils import BaseImageProcessor, get_size_dict
+from transformers.image_transforms import convert_to_rgb
+from transformers.image_utils import (
     IMAGENET_STANDARD_MEAN,
     IMAGENET_STANDARD_STD,
     ImageInput,
@@ -17,8 +17,8 @@ from ...image_utils import (
     to_numpy_array,
     valid_images,
 )
-from ...processing_utils import ImagesKwargs
-from ...utils import TensorType, logging
+from transformers.processing_utils import ImagesKwargs
+from transformers.utils import TensorType, logging
 
 
 logger = logging.get_logger(__name__)
@@ -331,7 +331,7 @@ class Molmo2ImageProcessor(BaseImageProcessor):
             Standard deviation to use if normalizing the image. This is a float or list of floats for each channel in the image.
         do_convert_rgb (`bool`, *optional*, defaults to `True`):
             Whether to convert the image to RGB.
-        max_crops (`int`, *optional*, defaults to `8`):
+        max_crops (`int`, *optional*, defaults to 8):
             Maximum number of crops to use per image.
         overlap_margins (`list[int]`, *optional*, defaults to `[4, 4]`):
             Overlap margins to use.
@@ -502,3 +502,5 @@ class Molmo2ImageProcessor(BaseImageProcessor):
 
 
 Molmo2ImageProcessor.register_for_auto_class()
+
+__all__ = ["Molmo2ImageProcessor"]

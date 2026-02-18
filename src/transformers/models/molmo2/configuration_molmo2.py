@@ -48,7 +48,7 @@ class Molmo2VitConfig(PreTrainedConfig):
         head_dim: int = 72,
         hidden_act: str = "gelu_pytorch_tanh",
         layer_norm_eps: float = 1e-6,
-        image_default_input_size: tuple[int, int] = (378, 378),
+        image_default_input_size: list[int] | tuple[int, int] = (378, 378),
         image_patch_size: int = 14,
         image_num_pos: int = 577,
         attention_dropout: float = 0.0,
@@ -58,6 +58,8 @@ class Molmo2VitConfig(PreTrainedConfig):
         attn_implementation: str = "eager",
         **kwargs,
     ):
+        if attn_implementation is None:
+            attn_implementation = "eager"
         self.attn_implementation = attn_implementation
         super().__init__(attn_implementation=attn_implementation, **kwargs)
         self.hidden_size = hidden_size
@@ -68,7 +70,7 @@ class Molmo2VitConfig(PreTrainedConfig):
         self.head_dim = head_dim
         self.hidden_act = hidden_act
         self.layer_norm_eps = layer_norm_eps
-        self.image_default_input_size = image_default_input_size
+        self.image_default_input_size = list(image_default_input_size)
         self.image_patch_size = image_patch_size
         self.image_num_pos = image_num_pos
         self.attention_dropout = attention_dropout
@@ -113,7 +115,7 @@ class Molmo2AdapterConfig(PreTrainedConfig):
 
     def __init__(
         self,
-        vit_layers: tuple = (-3, -9),
+        vit_layers: list[int] | tuple[int, ...] = (-3, -9),
         pooling_attention_mask: bool = False,
         hidden_size: int = 1152,
         num_attention_heads: int = 16,
@@ -130,9 +132,11 @@ class Molmo2AdapterConfig(PreTrainedConfig):
         attn_implementation: str = "eager",
         **kwargs,
     ):
+        if attn_implementation is None:
+            attn_implementation = "eager"
         self.attn_implementation = attn_implementation
         super().__init__(attn_implementation=attn_implementation, **kwargs)
-        self.vit_layers = vit_layers
+        self.vit_layers = list(vit_layers)
         self.pooling_attention_mask = pooling_attention_mask
         self.hidden_size = hidden_size
         self.num_attention_heads = num_attention_heads
@@ -152,6 +156,8 @@ class Molmo2TextConfig(PreTrainedConfig):
     r"""
     This is the configuration class to store the configuration of a [`Molmo2TextModel`]. It is used to instantiate a
     `Molmo2TextModel` according to the specified arguments, defining the model architecture.
+
+    Example checkpoint: [allenai/Molmo2-8B](https://huggingface.co/allenai/Molmo2-8B)
 
     Configuration objects inherit from [`PreTrainedConfig`] and can be used to control the model outputs. Read the
     documentation from [`PreTrainedConfig`] for more information.
@@ -214,6 +220,8 @@ class Molmo2TextConfig(PreTrainedConfig):
         attn_implementation: str = "eager",
         **kwargs,
     ):
+        if attn_implementation is None:
+            attn_implementation = "eager"
         self.attn_implementation = attn_implementation
         super().__init__(tie_word_embeddings=tie_word_embeddings, attn_implementation=attn_implementation, **kwargs)
         self.hidden_size = hidden_size
@@ -250,6 +258,8 @@ class Molmo2Config(PreTrainedConfig):
     r"""
     This is the configuration class to store the configuration of a [`Molmo2ForConditionalGeneration`].
     It is used to instantiate an Molmo2 model according to the specified arguments, defining the model architecture.
+
+    Example checkpoint: [allenai/Molmo2-8B](https://huggingface.co/allenai/Molmo2-8B)
 
     Example:
 
@@ -341,6 +351,7 @@ class Molmo2Config(PreTrainedConfig):
         self.frame_end_token_id = frame_end_token_id
         self.use_frame_special_tokens = use_frame_special_tokens
         self.initializer_range = initializer_range
+        self.use_cache = self.text_config.use_cache
 
     @property
     def image_num_patch(self):
@@ -374,3 +385,11 @@ class Molmo2Config(PreTrainedConfig):
     @property
     def max_position_embeddings(self):
         return self.text_config.max_position_embeddings
+
+
+__all__ = [
+    "Molmo2AdapterConfig",
+    "Molmo2Config",
+    "Molmo2TextConfig",
+    "Molmo2VitConfig",
+]

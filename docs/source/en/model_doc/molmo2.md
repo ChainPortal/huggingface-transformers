@@ -13,7 +13,7 @@ specific language governing permissions and limitations under the License.
 rendered properly in your Markdown viewer.
 
 -->
-*This model was released on {release_date} and added to Hugging Face Transformers on 2026-01-23.*
+*This model was released on {release_date} and added to Hugging Face Transformers on 2026-02-18.*
 
 <div style="float: right;">
     <div class="flex flex-wrap space-x-1">
@@ -101,6 +101,21 @@ print(generated_text)
 ## Molmo2Model
 
 [[autodoc]] Molmo2Model
+    - forward
+
+## Molmo2TextModel
+
+[[autodoc]] Molmo2TextModel
+    - forward
+
+## Molmo2VisionBackbone
+
+[[autodoc]] Molmo2VisionBackbone
+    - forward
+
+## Molmo2VisionTransformer
+
+[[autodoc]] Molmo2VisionTransformer
     - forward
 
 ## Molmo2ForConditionalGeneration
