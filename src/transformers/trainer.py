@@ -1861,6 +1861,21 @@ class Trainer:
                 break
 
         logger.info("\n\nTraining completed. Do not forget to share your model on huggingface.co/models =)\n\n")
+
+        # Run final evaluation at end of training if requested
+        if args.eval_on_end:
+            self._maybe_log_save_evaluate(
+                tr_loss,
+                grad_norm,
+                model,
+                trial,
+                epoch,
+                ignore_keys_for_eval,
+                start_time,
+                learning_rate=learning_rate,
+                force_evaluate=True,
+            )
+
         if args.load_best_model_at_end and self.state.best_model_checkpoint is not None:
             self._load_best_model()
 
@@ -2092,6 +2107,7 @@ class Trainer:
         ignore_keys_for_eval: list[str] | None,
         start_time: float,
         learning_rate: float | None = None,
+        force_evaluate: bool = False,
     ) -> None:
         """Log metrics, run evaluation, and save checkpoints if the current training state requires it."""
         if self.control.should_log and self.state.global_step > self._globalstep_last_logged:
@@ -2121,12 +2137,15 @@ class Trainer:
             self.log(logs, start_time)
 
         metrics = None
-        if self.control.should_evaluate:
+        if self.control.should_evaluate or force_evaluate:
             metrics = self._evaluate(trial, ignore_keys_for_eval)
             is_new_best_metric = self._determine_best_metric(metrics=metrics, trial=trial)
 
             if self.args.save_strategy == SaveStrategy.BEST:
                 self.control.should_save = is_new_best_metric
+            # For eval_on_end: save checkpoint if new best metric found (for load_best_model_at_end)
+            elif force_evaluate and is_new_best_metric and self.args.load_best_model_at_end:
+                self.control.should_save = True
 
         if self.control.should_save:
             self._save_checkpoint(model, trial)
