@@ -591,8 +591,19 @@ class DefaultFlowCallback(TrainerCallback):
         # End training
         if state.global_step >= state.max_steps:
             control.should_training_stop = True
-            # Evaluate at the end if we have a step-based eval strategy
-            if args.eval_strategy == IntervalStrategy.STEPS:
+            # Evaluate at the end if we have a step-based eval strategy and this step
+            # wasn't already going to be evaluated (to avoid duplicate evaluation).
+            # Skip if load_best_model_at_end is enabled or metric_for_best_model is set
+            # to avoid interfering with best model tracking.
+            eval_steps = args.eval_steps or args.logging_steps
+            if (
+                args.eval_strategy == IntervalStrategy.STEPS
+                and args.do_eval
+                and eval_steps is not None
+                and state.global_step % eval_steps != 0
+                and not args.load_best_model_at_end
+                and args.metric_for_best_model is None
+            ):
                 control.should_evaluate = True
             # Save the model at the end if we have a save strategy
             if args.save_strategy == SaveStrategy.STEPS:
