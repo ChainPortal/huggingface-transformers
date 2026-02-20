@@ -591,6 +591,9 @@ class DefaultFlowCallback(TrainerCallback):
         # End training
         if state.global_step >= state.max_steps:
             control.should_training_stop = True
+            # Evaluate at the end if we have a step-based eval strategy
+            if args.eval_strategy == IntervalStrategy.STEPS:
+                control.should_evaluate = True
             # Save the model at the end if we have a save strategy
             if args.save_strategy == SaveStrategy.STEPS:
                 control.should_save = True

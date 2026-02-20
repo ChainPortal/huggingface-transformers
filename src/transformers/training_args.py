@@ -417,11 +417,6 @@ class TrainingArguments:
             When performing evaluation and generating predictions, only returns the loss.
         eval_on_start (`bool`, *optional*, defaults to `False`):
             Whether to perform a evaluation step (sanity check) before the training to ensure the validation steps works correctly.
-        eval_on_end (`bool`, *optional*, defaults to `False`):
-            Whether to perform a final evaluation step at the end of training, regardless of whether the last
-            `global_step` lands exactly on an `eval_steps` boundary. This ensures a final evaluation is always
-            performed. When combined with `load_best_model_at_end=True`, the final evaluation result will be
-            considered when selecting the best model.
         eval_do_concat_batches (`bool`, *optional*, defaults to `True`):
             Whether to recursively concat inputs/losses/labels/predictions across batches. If `False`,
             will instead store them as lists, with each batch kept separate.
@@ -1093,15 +1088,6 @@ class TrainingArguments:
         default=False,
         metadata={
             "help": "Whether to run through the entire `evaluation` step at the very beginning of training as a sanity check."
-        },
-    )
-    eval_on_end: bool = field(
-        default=False,
-        metadata={
-            "help": (
-                "Whether to run a final evaluation at the end of training, regardless of whether the last "
-                "`global_step` lands exactly on an `eval_steps` boundary. Works with `load_best_model_at_end`."
-            )
         },
     )
     eval_do_concat_batches: bool = field(
