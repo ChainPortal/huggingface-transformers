@@ -24,6 +24,10 @@ on:
       pr_number:
         required: false
         type: string
+    outputs:
+      is_check_failures_ok:
+        description: "Whether the failure checking infrastructure succeeded"
+        value: ${{ jobs.check_new_failures.result != 'failure' && jobs.process_new_failures_with_commit_info.result != 'failure' }}
 
 env:
   HF_HOME: /mnt/cache
@@ -177,6 +181,7 @@ jobs:
         env:
           job: ${{ inputs.job }}
           run_idx: ${{ matrix.run_idx }}
+          pr_number: ${{ inputs.pr_number }}
         run: python3 utils/check_bad_commit.py --start_commit "$START_SHA" --end_commit "$END_SHA" --file "ci_results_${job}/new_failures.json" --output_file "new_failures_with_bad_commit_${job}_${run_idx}.json"
 
       - name: Show results
