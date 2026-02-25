@@ -4785,7 +4785,7 @@ class TrainerIntegrationTest(TestCasePlus, TrainerIntegrationCommon):
         with tempfile.TemporaryDirectory() as tmpdir:
             trainer = get_regression_trainer(
                 output_dir=tmpdir,
-                eval_strategy="steps",
+                eval_strategy="no",
                 save_strategy="steps",
                 save_steps=1,
                 metric_for_best_model="accuracy",
@@ -4797,13 +4797,13 @@ class TrainerIntegrationTest(TestCasePlus, TrainerIntegrationCommon):
             assert trainer.state.best_model_checkpoint is None
             assert len(os.listdir(tmpdir)) == trainer.state.global_step
 
-        # Case 2. Never evaluated and save_total_limit == 1.
+        # Case 2. No evaluation and save_total_limit == 1.
         # Both best_metric and best_model_checkpoint should be None.
         # Only the last checkpoint should remain.
         with tempfile.TemporaryDirectory() as tmpdir:
             trainer = get_regression_trainer(
                 output_dir=tmpdir,
-                eval_strategy="steps",
+                eval_strategy="no",
                 save_strategy="steps",
                 save_steps=1,
                 metric_for_best_model="accuracy",
