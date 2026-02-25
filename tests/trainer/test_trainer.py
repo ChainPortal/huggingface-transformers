@@ -4780,7 +4780,7 @@ class TrainerIntegrationTest(TestCasePlus, TrainerIntegrationCommon):
             self.assertTrue(trainer.args.metric_for_best_model == "loss")
 
     def test_best_model_checkpoint_behavior(self):
-        # Case 1. Never evaluated, save_total_limit > 1 and save_steps == 1.
+        # Case 1. No evaluation, save_total_limit > 1 and save_steps == 1.
         # Both best_metric and best_model_checkpoint should be None.
         with tempfile.TemporaryDirectory() as tmpdir:
             trainer = get_regression_trainer(
