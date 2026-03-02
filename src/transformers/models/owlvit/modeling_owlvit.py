@@ -732,6 +732,7 @@ class OwlViTTextModel(OwlViTPreTrainedModel):
         >>> pooled_output = outputs.pooler_output  # pooled (EOS token) states
         ```"""
 
+        kwargs.pop("return_dict", None)
         return self.text_model(
             input_ids=input_ids,
             attention_mask=attention_mask,
@@ -830,6 +831,7 @@ class OwlViTVisionModel(OwlViTPreTrainedModel):
         >>> pooled_output = outputs.pooler_output  # pooled CLS states
         ```"""
 
+        kwargs.pop("return_dict", None)
         return self.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
