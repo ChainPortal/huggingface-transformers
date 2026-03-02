@@ -750,6 +750,7 @@ class Owlv2TextModel(Owlv2PreTrainedModel):
         return self.text_model(
             input_ids=input_ids,
             attention_mask=attention_mask,
+            return_dict=True,
             **kwargs,
         )
 
@@ -849,6 +850,7 @@ class Owlv2VisionModel(Owlv2PreTrainedModel):
         return self.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
@@ -990,12 +992,14 @@ class Owlv2Model(Owlv2PreTrainedModel):
         vision_outputs: BaseModelOutputWithPooling = self.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
         text_outputs: BaseModelOutputWithPooling = self.text_model(
             input_ids=input_ids,
             attention_mask=attention_mask,
+            return_dict=True,
             **kwargs,
         )
 
@@ -1242,6 +1246,7 @@ class Owlv2ForObjectDetection(Owlv2PreTrainedModel):
             input_ids=input_ids,
             attention_mask=attention_mask,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
@@ -1287,6 +1292,7 @@ class Owlv2ForObjectDetection(Owlv2PreTrainedModel):
         vision_outputs = self.owlv2.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 

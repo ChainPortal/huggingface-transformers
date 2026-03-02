@@ -735,6 +735,7 @@ class OwlViTTextModel(OwlViTPreTrainedModel):
         return self.text_model(
             input_ids=input_ids,
             attention_mask=attention_mask,
+            return_dict=True,
             **kwargs,
         )
 
@@ -832,6 +833,7 @@ class OwlViTVisionModel(OwlViTPreTrainedModel):
         return self.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
@@ -972,12 +974,14 @@ class OwlViTModel(OwlViTPreTrainedModel):
         vision_outputs: BaseModelOutputWithPooling = self.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
         text_outputs: BaseModelOutputWithPooling = self.text_model(
             input_ids=input_ids,
             attention_mask=attention_mask,
+            return_dict=True,
             **kwargs,
         )
 
@@ -1202,6 +1206,7 @@ class OwlViTForObjectDetection(OwlViTPreTrainedModel):
             input_ids=input_ids,
             attention_mask=attention_mask,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
@@ -1246,6 +1251,7 @@ class OwlViTForObjectDetection(OwlViTPreTrainedModel):
         vision_outputs = self.owlvit.vision_model(
             pixel_values=pixel_values,
             interpolate_pos_encoding=interpolate_pos_encoding,
+            return_dict=True,
             **kwargs,
         )
 
