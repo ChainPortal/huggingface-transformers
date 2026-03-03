@@ -21,8 +21,9 @@
 import itertools
 import re
 
-from tokenizers import Tokenizer, decoders, pre_tokenizers, processors
+from tokenizers import Regex, Tokenizer, decoders, normalizers, pre_tokenizers, processors
 from tokenizers.models import Unigram
+from tokenizers.normalizers import Replace
 
 from ...tokenization_utils_tokenizers import TokenizersBackend
 
@@ -76,6 +77,7 @@ class LasrTokenizer(TokenizersBackend):
         eos_token="</s>",
         unk_token="<unk>",
         pad_token="<pad>",
+        _spm_precompiled_charsmap=None,
         extra_ids=100,
         additional_special_tokens=None,
         vocab=None,
@@ -119,7 +121,10 @@ class LasrTokenizer(TokenizersBackend):
             )
         )
 
-        self._tokenizer.normalizer = None
+        if _spm_precompiled_charsmap is not None:
+            self._tokenizer.normalizer = normalizers.Sequence(
+                [normalizers.Precompiled(_spm_precompiled_charsmap), Replace(pattern=Regex(" {2,}"), content=" ")]
+            )
 
         self._tokenizer.pre_tokenizer = pre_tokenizers.Sequence(
             [
@@ -127,7 +132,6 @@ class LasrTokenizer(TokenizersBackend):
                 pre_tokenizers.Metaspace(replacement="▁", prepend_scheme="always", split=True),
             ]
         )
-
         self._tokenizer.decoder = decoders.Metaspace(replacement="▁", prepend_scheme="always", split=True)
 
         super().__init__(
@@ -146,6 +150,9 @@ class LasrTokenizer(TokenizersBackend):
                 ("</s>", self.eos_token_id),
             ],
         )
+
+        if _spm_precompiled_charsmap is not None:
+            self._tokenizer.normalizer = normalizers.Precompiled(_spm_precompiled_charsmap)
 
     def get_sentinel_tokens(self):
         """Get the list of sentinel tokens (extra_id tokens) from additional_special_tokens."""
