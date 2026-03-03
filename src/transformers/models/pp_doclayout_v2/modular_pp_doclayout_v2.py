@@ -43,7 +43,7 @@ from ..layoutlmv3.modeling_layoutlmv3 import (
     LayoutLMv3SelfOutput,
     LayoutLMv3TextEmbeddings,
 )
-from ..pp_doclayout_v3.image_processing_pp_doclayout_v3_fast import PPDocLayoutV3ImageProcessorFast
+from ..pp_doclayout_v3.image_processing_pp_doclayout_v3 import PPDocLayoutV3ImageProcessor
 from ..pp_doclayout_v3.modeling_pp_doclayout_v3 import PPDocLayoutV3GlobalPointer
 from ..rt_detr.modeling_rt_detr import (
     RTDetrForObjectDetection,
@@ -446,7 +446,7 @@ class PPDocLayoutV2Config(PreTrainedConfig):
         super().__init__(is_encoder_decoder=is_encoder_decoder, **kwargs)
 
 
-class PPDocLayoutV2ImageProcessorFast(PPDocLayoutV3ImageProcessorFast):
+class PPDocLayoutV2ImageProcessor(PPDocLayoutV3ImageProcessor):
     def extract_custom_vertices(self):
         raise AttributeError("Not needed for PPDocLayoutV2")
 
@@ -840,12 +840,10 @@ class PPDocLayoutV2ReadingOrder(PPDocLayoutV2PreTrainedModel):
             Bounding box coordinates of the detected layout elements **in [0, 1000] scale**.
             Format is `[x_min, y_min, x_max, y_max]`.
             The tensor usually contains sorted valid boxes followed by zero-padding.
-
         labels (`torch.Tensor` of shape `(batch_size, sequence_length)`, *optional*):
             The **remapped** class indices for each layout element.
             These are not necessarily the raw detection class IDs, but indices mapped via
             `config.class_order` (e.g., mapping text/title/figure to specific reading-order category IDs).
-
         mask (`torch.Tensor` of shape `(batch_size, sequence_length)`, *optional*):
             Boolean or Binary mask indicating valid detected elements after threshold filtering.
             - True: Valid layout element.
@@ -904,13 +902,13 @@ class PPDocLayoutV2ForObjectDetectionOutput(ModelOutput):
     r"""
     logits (`torch.FloatTensor` of shape `(batch_size, num_queries, num_classes + 1)`):
         Classification logits (including no-object) for all queries.
-    order_logits (`tuple` of `torch.FloatTensor` of shape `(batch_size, num_queries, num_queries)`):
-        Order logits for all queries. The first dimension of each tensor is the batch size. The second dimension is the number of queries.
     pred_boxes (`torch.FloatTensor` of shape `(batch_size, num_queries, 4)`):
         Normalized boxes coordinates for all queries, represented as (center_x, center_y, width, height). These
         values are normalized in [0, 1], relative to the size of each individual image in the batch (disregarding
         possible padding). You can use [`~RTDetrImageProcessor.post_process_object_detection`] to retrieve the
         unnormalized (absolute) bounding boxes.
+    order_logits (`tuple` of `torch.FloatTensor` of shape `(batch_size, num_queries, num_queries)`):
+        Order logits for all queries. The first dimension of each tensor is the batch size. The second dimension is the number of queries.
     last_hidden_state (`torch.FloatTensor` of shape `(batch_size, num_queries, hidden_size)`):
         Sequence of hidden-states at the output of the last layer of the decoder of the model.
     intermediate_hidden_states (`torch.FloatTensor` of shape `(batch_size, config.decoder_layers, num_queries, hidden_size)`):
@@ -1153,7 +1151,7 @@ class PPDocLayoutV2ForObjectDetection(RTDetrForObjectDetection):
 
 __all__ = [
     "PPDocLayoutV2ForObjectDetection",
-    "PPDocLayoutV2ImageProcessorFast",
+    "PPDocLayoutV2ImageProcessor",
     "PPDocLayoutV2Config",
     "PPDocLayoutV2Model",
     "PPDocLayoutV2PreTrainedModel",
