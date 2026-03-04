@@ -14,10 +14,6 @@
 """Parakeet model configuration."""
 
 from ...configuration_utils import PreTrainedConfig
-from ...utils import logging
-
-
-logger = logging.get_logger(__name__)
 
 
 class ParakeetEncoderConfig(PreTrainedConfig):
@@ -51,6 +47,10 @@ class ParakeetEncoderConfig(PreTrainedConfig):
             The number of channels in the subsampling convolution layers.
         num_mel_bins (`int`, *optional*, defaults to 80):
             Number of mel features.
+        hop_length (`int`, *optional*, defaults to 160):
+            Length of the overlapping windows for the STFT used to obtain the Mel Frequency coefficients.
+        sampling_rate (`int`, *optional*, defaults to 16000):
+            The sampling rate at which the audio files should be digitalized expressed in hertz (Hz).
         subsampling_conv_kernel_size (`int`, *optional*, defaults to 3):
             The kernel size of the subsampling convolution layers.
         subsampling_conv_stride (`int`, *optional*, defaults to 2):
@@ -144,9 +144,7 @@ class ParakeetEncoderConfig(PreTrainedConfig):
         self.scale_input = scale_input
         self.initializer_range = initializer_range
 
-        super().__init__(
-            **kwargs,
-        )
+        super().__init__(**kwargs)
 
 
 class ParakeetCTCConfig(PreTrainedConfig):
@@ -158,19 +156,19 @@ class ParakeetCTCConfig(PreTrainedConfig):
     documentation from [`PreTrainedConfig`] for more information.
 
     Args:
-            vocab_size (`int`, *optional*, defaults to 1025):
-                Vocabulary size of the model.
-            ctc_loss_reduction (`str`, *optional*, defaults to `"mean"`):
-                Specifies the reduction to apply to the output of `torch.nn.CTCLoss`. Only relevant when training an
-                instance of [`ParakeetForCTC`].
-            ctc_zero_infinity (`bool`, *optional*, defaults to `True`):
-                Whether to zero infinite losses and the associated gradients of `torch.nn.CTCLoss`. Infinite losses mainly
-                occur when the inputs are too short to be aligned to the targets. Only relevant when training an instance
-                of [`ParakeetForCTC`].
-            encoder_config (`Union[dict, ParakeetEncoderConfig]`, *optional*):
-                The config object or dictionary of the encoder.
-            pad_token_id (`int`, *optional*, defaults to 1024):
-                Padding token id. Also used as blank token id.
+        vocab_size (`int`, *optional*, defaults to 1025):
+            Vocabulary size of the model.
+        ctc_loss_reduction (`str`, *optional*, defaults to `"mean"`):
+            Specifies the reduction to apply to the output of `torch.nn.CTCLoss`. Only relevant when training an
+            instance of [`ParakeetForCTC`].
+        ctc_zero_infinity (`bool`, *optional*, defaults to `True`):
+            Whether to zero infinite losses and the associated gradients of `torch.nn.CTCLoss`. Infinite losses mainly
+            occur when the inputs are too short to be aligned to the targets. Only relevant when training an instance
+            of [`ParakeetForCTC`].
+        encoder_config (`Union[dict, ParakeetEncoderConfig]`, *optional*):
+            The config object or dictionary of the encoder.
+        pad_token_id (`int`, *optional*, defaults to 1024):
+            Padding token id. Also used as blank token id.
 
     Example:
         ```python
@@ -229,4 +227,95 @@ class ParakeetCTCConfig(PreTrainedConfig):
         return cls(encoder_config=encoder_config.to_dict(), **kwargs)
 
 
-__all__ = ["ParakeetCTCConfig", "ParakeetEncoderConfig"]
+class ParakeetTDTConfig(PreTrainedConfig):
+    r"""
+    This is the configuration class to store the configuration of a [`ParakeetForTDT`]. It is used to instantiate a
+    Parakeet TDT model according to the specified arguments, defining the model architecture. Instantiating a
+    configuration with the defaults will yield a similar configuration to that of the Parakeet TDT
+    [nvidia/parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) architecture.
+
+    Configuration objects inherit from [`PreTrainedConfig`] and can be used to control the model outputs. Read the
+    documentation from [`PreTrainedConfig`] for more information.
+
+    Args:
+        vocab_size (`int`, *optional*, defaults to 8192):
+            Vocabulary size of the model.
+        decoder_hidden_size (`int`, *optional*, defaults to 640):
+            Hidden size of the LSTM prediction network and joint network.
+        num_decoder_layers (`int`, *optional*, defaults to 1):
+            Number of LSTM layers in the prediction network.
+        num_duration_bins (`int`, *optional*, defaults to 5):
+            Number of duration bins for predicting token durations.
+        durations (`list[int]`, *optional*, defaults to `[0, 1, 2, 3, 4]`):
+            Token duration values that can be predicted. Each value represents how many frames a token or blank
+            emission spans.
+        hidden_act (`str`, *optional*, defaults to `"relu"`):
+            The activation function in the joint network.
+        max_symbols_per_step (`int`, *optional*, defaults to 10):
+            Maximum number of symbols to emit per encoder time step during greedy decoding.
+        encoder_config (`Union[dict, ParakeetEncoderConfig]`, *optional*):
+            The config object or dictionary of the encoder.
+        pad_token_id (`int`, *optional*, defaults to 8192):
+            Padding token id. Also used as blank token id for TDT decoding.
+
+    Example:
+        ```python
+        >>> from transformers import ParakeetForTDT, ParakeetTDTConfig
+
+        >>> # Initializing a Parakeet TDT configuration
+        >>> configuration = ParakeetTDTConfig()
+
+        >>> # Initializing a model from the configuration
+        >>> model = ParakeetForTDT(configuration)
+
+        >>> # Accessing the model configuration
+        >>> configuration = model.config
+        ```
+    """
+
+    model_type = "parakeet_tdt"
+    sub_configs = {"encoder_config": ParakeetEncoderConfig}
+
+    def __init__(
+        self,
+        vocab_size=8192,
+        decoder_hidden_size=640,
+        num_decoder_layers=1,
+        durations=[0, 1, 2, 3, 4],
+        hidden_act="relu",
+        max_symbols_per_step=10,
+        encoder_config: dict | ParakeetEncoderConfig = None,
+        pad_token_id=8192,
+        **kwargs,
+    ):
+        self.vocab_size = vocab_size
+        self.decoder_hidden_size = decoder_hidden_size
+        self.num_decoder_layers = num_decoder_layers
+        self.durations = durations
+        self.hidden_act = hidden_act
+        self.max_symbols_per_step = max_symbols_per_step
+
+        if isinstance(encoder_config, dict):
+            self.encoder_config = ParakeetEncoderConfig(**encoder_config)
+        elif encoder_config is None:
+            self.encoder_config = ParakeetEncoderConfig()
+        else:
+            self.encoder_config = encoder_config
+
+        self.initializer_range = self.encoder_config.initializer_range
+        self.pad_token_id = pad_token_id
+
+        super().__init__(**kwargs)
+
+    @classmethod
+    def from_encoder_config(cls, encoder_config: ParakeetEncoderConfig, **kwargs):
+        r"""
+        Instantiate a [`ParakeetTDTConfig`] (or a derived class) from parakeet encoder model configuration.
+
+        Returns:
+            [`ParakeetTDTConfig`]: An instance of a configuration object
+        """
+        return cls(encoder_config=encoder_config.to_dict(), **kwargs)
+
+
+__all__ = ["ParakeetCTCConfig", "ParakeetEncoderConfig", "ParakeetTDTConfig"]
